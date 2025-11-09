@@ -1,0 +1,261 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String   @id @default(cuid())
+  email             String   @unique
+  name              String?
+  password          String?
+  phone             String?
+  role              UserRole @default(USER)
+  language          String   @default("en")
+  isVerified        Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  // Relations
+  organization      Organization? @relation(fields: [organizationId], references: [id])
+  organizationId    String?
+  createdPins       Pin[]
+  familyConnections FamilyMember[] @relation("UserFamilyMembers")
+  familyOf          FamilyMember[] @relation("MemberFamilyUsers")
+  volunteerProfile  VolunteerProfile?
+  completedModules UserModule[]
+  sentMessages      ChatMessage[] @relation("SentMessages")
+  receivedMessages  ChatMessage[] @relation("ReceivedMessages")
+  helpRequests      HelpRequest[] @relation("UserHelpRequests")
+}
+
+model Organization {
+  id                String   @id @default(cuid())
+  name              String
+  description       String?
+  email             String   @unique
+  phone             String?
+  address           String?
+  region            String?
+  funding           String?
+  volunteerCount    Int      @default(0)
+  isVerified        Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  // Relations
+  users             User[]
+  volunteers        VolunteerProfile[]
+  helpRequests      HelpRequest[]
+  partnerships      Partnership[] @relation("OrgPartnerships")
+  partnerOf         Partnership[] @relation("PartnerOfOrgs")
+}
+
+model VolunteerProfile {
+  id                String           @id @default(cuid())
+  userId            String           @unique
+  volunteerType     VolunteerType
+  isApproved        Boolean          @default(false)
+  currentLocation   String?
+  skills            String?
+  availability      String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  
+  // Relations
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization      Organization?    @relation(fields: [organizationId], references: [id])
+  organizationId    String?
+  verifiedPins      Pin[]
+  suppliedPins      Pin[]            @relation("SupplyVolunteer")
+  assignedRequests  HelpRequest[] @relation("AssignedHelpRequests")
+  completedRequests HelpRequest[] @relation("CompletedHelpRequests")
+}
+
+model Pin {
+  id                String     @id @default(cuid())
+  latitude          Float
+  longitude         Float
+  type              PinType
+  description       String?
+  imageUrl          String?
+  status            PinStatus  @default(PENDING)
+  createdBy         String
+  verifiedBy        String?
+  suppliedBy        String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  
+  // Relations
+  creator           User       @relation(fields: [createdBy], references: [id])
+  verifier          VolunteerProfile? @relation(fields: [verifiedBy], references: [id])
+  supplier          VolunteerProfile? @relation("SupplyVolunteer", fields: [suppliedBy], references: [id])
+  helpRequests      HelpRequest[]
+}
+
+model FamilyMember {
+  id            String   @id @default(cuid())
+  userId        String
+  memberId      String
+  uniqueId      String   @unique
+  name          String
+  phone         String?
+  isSafe        Boolean  @default(false)
+  lastLocation  String?
+  lastSeen      DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  user          User     @relation("UserFamilyMembers", fields: [userId], references: [id], onDelete: Cascade)
+  member        User     @relation("MemberFamilyUsers", fields: [memberId], references: [id], onDelete: Cascade)
+}
+
+model SafetyModule {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  content     String
+  category    String
+  difficulty  String
+  badgeUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  completions UserModule[]
+}
+
+model UserModule {
+  id         String   @id @default(cuid())
+  userId     String
+  moduleId   String
+  completed  Boolean  @default(false)
+  score      Int?
+  completedAt DateTime?
+  
+  // Relations
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module     SafetyModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, moduleId])
+}
+
+model HelpRequest {
+  id                String           @id @default(cuid())
+  pinId             String
+  organizationId    String
+  priority          HelpRequestPriority @default(MEDIUM)
+  status            HelpRequestStatus @default(PENDING)
+  assignedTo        String?
+  assignedAt        DateTime?
+  completedBy       String?
+  completedAt       DateTime?
+  notes             String?
+  createdBy         String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  
+  // Relations
+  pin               Pin              @relation(fields: [pinId], references: [id], onDelete: Cascade)
+  organization      Organization     @relation(fields: [organizationId], references: [id])
+  assignedVolunteer VolunteerProfile? @relation("AssignedHelpRequests", fields: [assignedTo], references: [id])
+  completedVolunteer VolunteerProfile? @relation("CompletedHelpRequests", fields: [completedBy], references: [id])
+  creator           User?            @relation("UserHelpRequests", fields: [createdBy], references: [id])
+}
+
+model Partnership {
+  id             String   @id @default(cuid())
+  orgId          String
+  partnerOrgId   String
+  status         String   @default("ACTIVE")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  
+  // Relations
+  organization   Organization @relation("OrgPartnerships", fields: [orgId], references: [id])
+  partnerOrg     Organization @relation("PartnerOfOrgs", fields: [partnerOrgId], references: [id])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  senderId  String
+  receiverId String?
+  content   String
+  type      MessageType @default(TEXT)
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  
+  // Relations
+  sender    User     @relation("SentMessages", fields: [senderId], references: [id])
+  receiver  User?    @relation("ReceivedMessages", fields: [receiverId], references: [id])
+}
+
+model EmergencyKit {
+  id          String   @id @default(cuid())
+  userId      String
+  itemName    String
+  quantity    Int
+  expiryDate  DateTime?
+  lastChecked DateTime @default(now())
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Enums
+enum UserRole {
+  USER
+  VOLUNTEER
+  ORGANIZATION
+  ADMIN
+}
+
+enum VolunteerType {
+  TRACKING
+  SUPPLY_SUPPORT
+}
+
+enum PinType {
+  DAMAGED_LOCATION
+  SAFE_ZONE
+  SHELTER
+}
+
+enum PinStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  REJECTED
+}
+
+enum HelpRequestPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum HelpRequestStatus {
+  PENDING
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum MessageType {
+  TEXT
+  VOICE
+  IMAGE
+  LOCATION
+}
